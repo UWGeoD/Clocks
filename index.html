@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Millisecond Clock</title>
+<style>
+  html,body{height:100%;margin:0;font-family:system-ui,Segoe UI,Roboto,Inter,Arial;background:#0b0b10;color:#eaeaf0}
+  .wrap{height:100%;display:flex;align-items:center;justify-content:center}
+  .card{padding:2rem 2.2rem;border-radius:1rem;background:#15151e;box-shadow:0 10px 30px rgba(0,0,0,.45);text-align:center}
+  .big{font-size:3rem;font-variant-numeric:tabular-nums}
+  .line{font-size:1.2rem;margin-top:.35rem;font-variant-numeric:tabular-nums}
+  .hint{opacity:.75;font-size:.95rem;margin-top:.6rem}
+</style>
+<div class="wrap">
+  <div class="card">
+    <div class="big" id="iso">--</div>
+    <div class="line" id="epoch">--</div>
+    <div class="hint" id="tz">--</div>
+    <div class="hint" id="mode">--</div>
+  </div>
+</div>
+<script>
+  // Optional: force display TZ with ?tz=America/Chicago (otherwise use system TZ)
+  const params = new URLSearchParams(location.search);
+  const timeZone = params.get("tz") || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const mode = (params.get("mode") || "raf").toLowerCase(); // "raf" or "interval"
+
+  // Base epoch origin for high-res timing
+  // performance.timeOrigin is the UNIX epoch ms when the current page's time started.
+  const epochBaseMs = performance.timeOrigin;
+
+  const fmt = new Intl.DateTimeFormat('sv-SE', {
+    timeZone, year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
+  });
+
+  const isoEl = document.getElementById('iso');
+  const epochEl = document.getElementById('epoch');
+  const tzEl = document.getElementById('tz');
+  const modeEl = document.getElementById('mode');
+
+  tzEl.textContent = `Display time zone: ${timeZone}`;
+  modeEl.textContent = `Update mode: ${mode === 'interval' ? '1 ms interval (high CPU; may be clamped)' : 'per-frame (smooth, low CPU)'}`;
+
+  function pad3(n){ return String(n).padStart(3,'0'); }
+
+  function draw(nowEpochMs){
+    const d = new Date(nowEpochMs);
+    const parts = fmt.formatToParts(d).reduce((a,p)=> (a[p.type]=p.value, a), {});
+    const isoLocal = `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}.${pad3(d.getMilliseconds())}`;
+    isoEl.textContent = isoLocal;
+    epochEl.textContent = `Epoch ms: ${Math.round(nowEpochMs)}`;
+  }
+
+  // Per-frame mode: computes true current epoch ms each frame using performance.now()
+  function loopRaf(){
+    const nowEpochMs = epochBaseMs + performance.now();
+    draw(nowEpochMs);
+    requestAnimationFrame(loopRaf);
+  }
+
+  // Interval mode: attempts ~1 ms updates (browsers/OS may clamp to ~4–10 ms)
+  function loopInterval(){
+    const tick = () => draw(epochBaseMs + performance.now());
+    // Try for 1 ms; expect clamping on many systems
+    setInterval(tick, 1);
+  }
+
+  if (mode === 'interval') loopInterval(); else loopRaf();
+</script>
